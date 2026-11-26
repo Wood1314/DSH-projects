@@ -50,6 +50,7 @@ import { MacFiles } from './mac-files.js'
 import { Shots } from './shots.js'
 import { BoardDigest } from './board-digest.js'
 import { ExternalRuntime } from './external-runtime.js'
+import { TaskWatchdog, WATCHDOG_TICK_MS } from './watchdog.js'
 
 export const name = 'mira-projects'
 export const inject = ['tools', 'agents', 'sessions', 'connection', 'systemPrompt']
@@ -187,6 +188,11 @@ export function apply(ctx, config = {}) {
     root: join(root, '_external-runtime'), executables: config.externalRuntimeExecutables, profiles: config.externalRuntimeProfiles,
   })
   driver.external = external
+  // 看住任务：进行中的任务既没人跑也没有进展，或者上一轮唤醒失败，就自动再叫执行者一次；叫过几次还不行就置为
+  // 失败并提醒用户（见 watchdog.js）。它只读日志和 driver 的状态，不改任何任务的内容。
+  const watchdog = new TaskWatchdog({ store, driver, actions, logger: ctx.logger, options: {
+    stallMs: config.watchdogStallMs, retryMs: config.watchdogRetryMs,
+  } })
   for (const { role, definition } of projectTools) {
     pluginTools.push({ name: definition.name, visible: visibleTo(store, role) })
     ctx.effect(() => ctx.tools.register(definition), `mira-projects: tool ${definition.name}`)
@@ -287,6 +293,11 @@ export function apply(ctx, config = {}) {
 
   ctx.effect(() => registerRoutes(ctx, { store, driver, actions, mira, hub, gitlab, automations, files, repositories, devices }), 'mira-projects: routes')
   ctx.effect(() => automations.start(), 'mira-projects: automation bridge')
+  ctx.effect(() => {
+    const timer = setInterval(() => watchdog.tick().catch(error => ctx.logger.warn('任务自动续跑检查失败', error)), WATCHDOG_TICK_MS)
+    timer.unref()
+    return () => clearInterval(timer)
+  }, 'mira-projects: task watchdog')
   ctx.effect(() => gitlab.start(), 'mira-projects: GitLab workflow')
   ctx.effect(() => mira.start(), 'mira-projects: mira')
   if (hub !== undefined) ctx.effect(() => hub.service.start(), 'mira-projects: hub')

@@ -184,6 +184,15 @@ function eventLine(project, thread, event) {
       if (decision === undefined || decision.threadId !== thread.id) return undefined
       return { text: `${memberName(project, event.by)}作废了拍板「${decision.question}」：${event.reason ?? ''}`, tone: 'closed' }
     }
+    case 'task.nudged':
+      // 看住任务 (watchdog.js): the platform called the executor again; the owner sees why the task woke up.
+      if (event.key !== workerKey(thread.id)) return undefined
+      return {
+        text: event.reason === 'failed'
+          ? `系统自动叫它再试一次（第 ${event.attempt ?? 1} 次）：上一轮没跑起来`
+          : `系统自动叫它接着做（第 ${event.attempt ?? 1} 次）：${event.minutes ?? ''} 分钟没有进展`,
+        tone: 'neutral',
+      }
     case 'turn.failed':
       if (event.key !== workerKey(thread.id)) return undefined
       // E2E #17: an outside runner that is installed but not signed in fails with its own raw error; say what to do next.
