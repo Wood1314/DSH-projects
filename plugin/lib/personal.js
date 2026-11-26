@@ -515,7 +515,8 @@ function insideRoot(filePath, root) {
  */
 export function restrictPersonalAgent(agent, hubTools, attachmentRoot) {
   const allowed = new Set([...hubTools, ...PERSONAL_NATIVE_TOOLS, ...(attachmentRoot ? ['read'] : [])])
-  agent.ctx.tools.presentAs('native')
+  // `presentAs` is an extension some deployments lack (core 0.2.2-rc.5 has no such method); skip it there.
+  if (typeof agent.ctx.tools.presentAs === 'function') agent.ctx.tools.presentAs('native')
   const denied = agent.ctx.tools.schemas().map(t => t.name).filter(name => !allowed.has(name))
   if (denied.length) agent.ctx.tools.restrict({ deny: denied })
   agent.ctx.tools.guard(exec => {

@@ -1,5 +1,6 @@
 /** Configured read-only sources. Domain records are durable before private page checkpoints. */
 import { constants, openSync, closeSync, fstatSync, readFileSync, writeFileSync, fsyncSync, renameSync, mkdirSync, lstatSync, unlinkSync } from 'node:fs'
+import { privateMode } from './win32-compat.js'
 import { join, isAbsolute, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { connectorPage, hash } from './connector-adapters.js'
@@ -7,7 +8,7 @@ const id=value=>{if(typeof value!=='string'||!/^[\w-]{1,100}$/.test(value))throw
 function privateJSON(file) {
   if(!isAbsolute(file))throw Error('来源设置需要绝对路径')
   const fd=openSync(file,constants.O_RDONLY|constants.O_NOFOLLOW)
-  try {const stat=fstatSync(fd);if(!stat.isFile()||stat.uid!==process.getuid()||stat.mode&0o077||stat.size>65536)throw Error('来源设置与凭据须为当前用户私有文件');return JSON.parse(readFileSync(fd,'utf8'))}finally{closeSync(fd)}
+  try {const stat=fstatSync(fd);if(!stat.isFile()||stat.uid!==process.getuid()||privateMode(stat)||stat.size>65536)throw Error('来源设置与凭据须为当前用户私有文件');return JSON.parse(readFileSync(fd,'utf8'))}finally{closeSync(fd)}
 }
 function definition(raw,{allowLoopback=false}={}) {
   if(!raw||typeof raw!=='object'||Object.keys(raw).some(k=>!['id','name','provider','accountId','chatId','credentialFile','origin'].includes(k)))throw Error('来源设置字段无效')
@@ -33,7 +34,7 @@ export class Connectors {
   constructor(store,{configs=[],root,now=Date.now,fetch:fetcher=fetch,allowLoopback=false,retention}={}) {
     this.store=store;this.now=now;this.retention=retention;this.fetch=fetcher;this.root=root||join(store.root,'_connector-state');this.closed=false
     this.configs=new Map();this.registered=new Map();this.policies=new Map();this.statuses=new Map();this.records=new Map();this.requests=new Map();this.busy=new Map()
-    mkdirSync(this.root,{recursive:true,mode:0o700});const stat=lstatSync(this.root);if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid()||stat.mode&0o077)throw Error('连接器状态目录须为当前用户私有目录')
+    mkdirSync(this.root,{recursive:true,mode:0o700});const stat=lstatSync(this.root);if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid()||privateMode(stat))throw Error('连接器状态目录须为当前用户私有目录')
     for(const e of this.hub.events)this.fold(e)
     if(!Array.isArray(configs)||configs.length>20)throw Error('连接器最多20个来源')
     const definitions=configs.map(raw=>definition(raw,{allowLoopback})), unique=new Set()

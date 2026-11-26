@@ -1,6 +1,7 @@
 /** Owner-controlled source-body retention. Conversation/project/knowledge logs are not purged. */
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, mkdirSync, lstatSync, readFileSync, openSync, closeSync, writeSync, writeFileSync, readSync, fsyncSync, renameSync, unlinkSync, realpathSync, fstatSync } from 'node:fs'
+import { privateMode } from './win32-compat.js'
 import { join, dirname } from 'node:path'
 import { PersonalSearchIndex, discardPersonalSearchCache } from './personal-search-index.js'
 
@@ -125,7 +126,7 @@ export class SourceRetention {
     this.validateJournal()
     mkdirSync(this.root, { recursive: true, mode: 0o700 })
     const stat = lstatSync(this.root)
-    if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() || stat.mode & 0o077) throw Error('保留清理目录须为私有实际目录')
+    if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() || privateMode(stat)) throw Error('保留清理目录须为私有实际目录')
     const marker = join(this.root, 'owner.json'), expected = { component: 'mira-source-retention', hubRoot: realpathSync(this.store.root), version: 1 }
     if (regular(marker)) {
       if (JSON.stringify(JSON.parse(readFileSync(marker, 'utf8'))) !== JSON.stringify(expected)) throw Error('保留清理目录归属无效')

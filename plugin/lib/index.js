@@ -11,6 +11,7 @@
  */
 
 import { homedir } from 'node:os'
+import './win32-compat.js'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { defineTool } from '@deepseek-ai/dsh-tools'

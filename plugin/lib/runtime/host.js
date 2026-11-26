@@ -23,7 +23,7 @@ export class PostgresSessionHost {
     // containerized, both their model visibility and actual dispatch are denied.
     const native = this.ctx.tools.schemas().map(t => t.name).filter(name => name !== 'run_code')
     if (native.length) agent.ctx.tools.restrict({ deny: native })
-    agent.ctx.tools.presentAs('native')
+    if (typeof agent.ctx.tools.presentAs === 'function') agent.ctx.tools.presentAs('native')
     agent.ctx.tools.guard(exec => {
       const current = this.slots.get(agent.id)
       return current !== slot || slot.lost || this.stopped || !allowed.has(exec.name) ? '运行时会话只允许当前认领的项目平台工具' : undefined

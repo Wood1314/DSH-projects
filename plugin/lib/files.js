@@ -1,5 +1,6 @@
 /** Explicit project publication; working directories are never scanned. */
 import { constants } from 'node:fs'
+import { privateMode } from './win32-compat.js'
 import { mkdir, lstat, realpath, open, link, unlink, readdir } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -54,7 +55,7 @@ export class FileBlobs {
   async initialize() {
     await mkdir(this.root, { recursive: true, mode: 0o700 })
     const info = await lstat(this.root)
-    if (!info.isDirectory() || await realpath(this.root) !== this.root || info.uid !== process.getuid() || (info.mode & 0o077)) fail('文件存储不是受保护的规范目录')
+    if (!info.isDirectory() || await realpath(this.root) !== this.root || info.uid !== process.getuid() || privateMode(info)) fail('文件存储不是受保护的规范目录')
   }
   scope(projectId) {
     if (typeof projectId !== 'string' || !projectId || projectId.length > 160 || !projectId.isWellFormed()) fail('项目身份无效')
@@ -128,7 +129,7 @@ export class FileBlobs {
     if (create) await mkdir(path, { mode: 0o700 }) .catch(error => { if (error.code !== 'EEXIST') throw error })
     let info
     try { info = await lstat(path) } catch (error) { if (error.code === 'ENOENT') fail('项目文件内容不存在');throw error }
-    if (!info.isDirectory() || info.uid !== process.getuid() || (info.mode & 0o077)) fail('项目文件目录不受保护')
+    if (!info.isDirectory() || info.uid !== process.getuid() || privateMode(info)) fail('项目文件目录不受保护')
     return path
   }
   async read(projectId, sha256) {

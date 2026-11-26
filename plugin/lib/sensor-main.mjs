@@ -7,6 +7,7 @@
  * config: { serverUrl, deviceId, tokenFile, outbox, larkCli?, screenpipe?: { dbPath, imageRoot } }
  */
 import { readFileSync, statSync } from 'node:fs'
+import { privateMode } from './win32-compat.js'
 import { ObservationClient, ObservationRunner, ScreenpipeObservationSource } from './observation-client.js'
 import { LarkMessageSource, runLarkCli } from './lark-source.js'
 
@@ -14,7 +15,7 @@ const file = process.argv[2]
 if (!file) { console.error('usage: mira-sensor <config.json>');process.exit(2) }
 const privateText = path => {
   const stat = statSync(path)
-  if (!stat.isFile() || stat.uid !== process.getuid() || stat.mode & 0o077) throw Error(`${path} 须为当前用户私有文件`)
+  if (!stat.isFile() || stat.uid !== process.getuid() || privateMode(stat)) throw Error(`${path} 须为当前用户私有文件`)
   return readFileSync(path, 'utf8')
 }
 const config = JSON.parse(privateText(file))

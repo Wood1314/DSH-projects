@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const sqlite = () => { try { return require('node:sqlite').DatabaseSync } catch { fail('观察队列需要Node 24（Node 22测试需开启experimental-sqlite）', 'SQLITE_UNAVAILABLE') } }
 import { mkdirSync, chmodSync, realpathSync, statSync, openSync, fstatSync, readSync, closeSync, constants } from 'node:fs'
+import { privateMode } from './win32-compat.js'
 import { join, resolve, sep } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { uptime } from 'node:os'
@@ -81,7 +82,7 @@ export class ObservationClient {
     if (resolve(directory) !== directory) fail('待发目录需要规范绝对路径')
     mkdirSync(directory, { recursive: true, mode: 0o700 })
     const info = statSync(directory)
-    if (realpathSync(directory) !== directory || info.uid !== process.getuid() || info.mode & 0o077) fail('待发目录必须由当前用户私有持有')
+    if (realpathSync(directory) !== directory || info.uid !== process.getuid() || privateMode(info)) fail('待发目录必须由当前用户私有持有')
     this.options = { directory, serverUrl: url.origin, deviceId, token, fetcher, now, monotonic, leaseSeconds }
     this.owner = randomUUID();this.busy = false;this.closed = false
     const file = join(directory, 'observations.sqlite')

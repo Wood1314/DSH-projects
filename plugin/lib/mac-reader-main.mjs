@@ -7,6 +7,7 @@
  * config: { serverUrl, tokenFile, roots: [{ name, label, path, whole? }], log? }  (whole: the home folder itself, 全部文件)   (paths may start with ~/)
  */
 import { readFileSync, statSync } from 'node:fs'
+import { privateMode } from './win32-compat.js'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { MacReader, MacReaderClient } from './mac-reader.mjs'
@@ -15,7 +16,7 @@ const file = process.argv[2]
 if (!file) { console.error('usage: mira-reader <config.json>');process.exit(2) }
 const privateText = path => {
   const stat = statSync(path)
-  if (!stat.isFile() || stat.uid !== process.getuid() || stat.mode & 0o077) throw Error(`${path} 须为当前用户私有文件`)
+  if (!stat.isFile() || stat.uid !== process.getuid() || privateMode(stat)) throw Error(`${path} 须为当前用户私有文件`)
   return readFileSync(path, 'utf8')
 }
 const expand = path => typeof path === 'string' && (path === '~' || path.startsWith('~/')) ? join(homedir(), path.slice(1)) : path
