@@ -291,6 +291,7 @@ export function wakeText(project, key, unread, reason, extra = '') {
     if (event.type === 'decision.answered') entry.flags.add('决策已答复')
     if (event.type === 'relay.sent') entry.flags.add('转达')
     if (event.type === 'thread.updated') entry.flags.add('线程状态')
+    if (event.type === 'task.nudged') entry.flags.add('自动续跑')
     if (event.type === 'thread.runner') entry.flags.add('换了执行者')
     if (event.type === 'thread.released') entry.flags.add('用户交还')
     if (event.type === 'message.posted' && event.author?.kind === 'human') entry.flags.add('用户')
@@ -460,6 +461,13 @@ export function renderItem(project, event) {
     case 'mira.requested': {
       const morning = event.reason === 'morning'
       return `<item seq="${event.seq}" kind="mira_requested" reason="${attr(event.reason)}" from="${morning ? '系统' : '用户'}" trust="${morning ? 'system' : 'principal'}" nonce="${nonce}">${morning ? `${recapLabel(event.at)}请求。${greetingHint(event.at)}` : '用户请你现在整理一次记忆和卡片。'}${event.note ? ` 附言：${escapeText(event.note)}` : ''}</item>`
+    }
+    case 'task.nudged': {
+      // 看住任务 (watchdog.js): the platform, not a person, called the executor again because nothing was happening.
+      const seen = event.reason === 'failed'
+        ? `这个任务上一轮没跑起来${event.error ? `（${escapeText(event.error)}）` : ''}，系统自动再叫你一次（第 ${event.attempt ?? 1} 次）。`
+        : `这个任务已经 ${event.minutes ?? ''} 分钟没有任何进展，也没有人在跑它，系统自动再叫你一次（第 ${event.attempt ?? 1} 次）。`
+      return `<item seq="${event.seq}" kind="task_watchdog" thread="${attr(event.threadId ?? '')}" reason="${attr(event.reason ?? '')}" trust="system" nonce="${nonce}">${seen}接着把这件任务做完，不要从头重来：先 read_thread 看任务卡、任务对话和工作区，再用 update_card 把摘要和清单更新成现在的样子，然后做没做完的部分。确实在等用户就用 request_decision 问他，确实做不下去就自己把卡片置为 failed 并写清原因；一直没有动静，系统会把卡片置为失败并告诉用户。</item>`
     }
     case 'turn.failed': {
       const thread = project.threads.get(String(event.key ?? '').slice(2))
