@@ -25,6 +25,31 @@ test('workspace navigation lists project threads, including threads with no exec
   assert.deepEqual(snapshot(store, driver).projects.find(x => x.id === projectId).threads.map(x => [x.id, x.sessionId]), [[opened.threadId, 's-task']])
 })
 
+test('snapshot gives the list and detail the same canonical state for idle-complete and truly running tasks', t => {
+  const root = mkdtempSync(join(tmpdir(), 'mira-display-state-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const store = new ProjectStore(root, { warn() {} }); store.load()
+  let runningId = null
+  const driver = { deliver() {}, status: (_p, key) => key === 'w:' + runningId ? 'running' : 'idle', childrenOf: () => [], memberModel: () => null }
+  const actions = new Actions(store, driver), { projectId } = actions.createProject({ name: '状态回归' }), p = store.get(projectId)
+  const finished = actions.openThread(p, { title: '给出模型配置建议', brief: '给建议', assignee: '工程师' }).threadId
+  actions.updateCard(p, 'w:' + finished, { checklist: [{ text: '建议已给出', done: true }], summary: '建议已给出' })
+  runningId = actions.openThread(p, { title: '真正运行中的任务', brief: '继续执行', assignee: '工程师' }).threadId
+  const snap = snapshot(store, driver, projectId)
+  const nav = id => snap.projects[0].threads.find(t => t.id === id).experience.display
+  const detail = id => snap.project.threads.find(t => t.id === id).experience.display
+  assert.deepEqual(nav(finished), { state: 'review', label: '待验收', inferred: true })
+  assert.deepEqual(detail(finished), nav(finished))
+  assert.deepEqual(nav(runningId), { state: 'working', label: '执行中' })
+  assert.deepEqual(detail(runningId), nav(runningId))
+  assert.equal(snap.projects[0].working, 1, 'only the genuinely active task counts as working')
+  assert.deepEqual(snap.dock.working.map(row => row.threadId), [runningId])
+  const day = buildDay(store, undefined, { status: driver.status,
+    execution: (_p, t) => snap.project.threads.find(row => row.id === t.id).experience.execution })
+  assert.deepEqual(day.projects[0].working.map(row => row.id), [runningId])
+  assert.deepEqual(day.projects[0].idle.map(row => row.id), [finished])
+})
+
 test('snapshot agrees across workspace, task and dock when a replaced session still has active children', t => {
   const root = mkdtempSync(join(tmpdir(), 'mira-task-state-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))

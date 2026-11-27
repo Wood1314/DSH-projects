@@ -177,16 +177,17 @@ test('every icon name the client uses has a line drawing in the host\'s style', 
 
 test('a task\'s status icon follows its state, and a project wears its own emoji and colour or a stable stand-in', () => {
   const s = t => client.taskStatus(t)
-  assert.equal(s({ state: 'done' }), 'done')
-  assert.equal(s({ state: 'working', resolved: true }), 'archived')
-  assert.equal(s({ state: 'review_ready' }), 'review')
-  assert.equal(s({ state: 'blocked' }), 'decision')
-  assert.equal(s({ state: 'failed' }), 'failed')
-  assert.equal(s({ state: 'working', experience: { execution: { phase: 'queued' } } }), 'queued')
-  assert.equal(s({ state: 'working' }), 'working')
+  assert.equal(s({ state: 'done', experience: { display: { state: 'done' } } }), 'done')
+  assert.equal(s({ state: 'working', resolved: true, experience: { display: { state: 'archived' } } }), 'archived')
+  assert.equal(s({ state: 'review_ready', experience: { display: { state: 'review' } } }), 'review')
+  assert.equal(s({ state: 'blocked', experience: { display: { state: 'decision' } } }), 'decision')
+  assert.equal(s({ state: 'failed', experience: { display: { state: 'failed' } } }), 'failed')
+  assert.equal(s({ state: 'working', experience: { display: { state: 'queued' } } }), 'queued')
+  assert.equal(s({ state: 'working', experience: { display: { state: 'working' } } }), 'working')
+  assert.equal(s({ state: 'working', experience: { display: { state: 'idle' } } }), 'idle')
   assert.equal(s(undefined), 'queued')
-  // Done wins over archived: an accepted task that was then put away still reads 已完成.
-  assert.equal(s({ state: 'done', resolved: true }), 'done')
+  // Done wins over archived in the shared server projection.
+  assert.equal(s({ state: 'done', resolved: true, experience: { display: { state: 'done' } } }), 'done')
   const look = p => plain(client.projectLook(p))
   assert.deepEqual(look({ id: 'p_1', icon: 'book-open', color: 'green' }), { icon: 'book-open', color: 'green' })
   // An emoji stored before the library is shown as the icon that means the same; an unknown one gets the stand-in.

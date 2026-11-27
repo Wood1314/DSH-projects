@@ -265,6 +265,12 @@ window.__ModuleLoader__.load({
 			if (sameDay(at, Date.now() - 86400e3)) return `昨天 ${clock(at)}`;
 			return dayLabel(at);
 		}
+		function idleDuration(at, now = Date.now()) {
+			const minutes = Math.max(1, Math.round((now - at) / 60e3));
+			if (minutes < 60) return `${minutes} 分钟`;
+			const hours = Math.floor(minutes / 60), rest = minutes % 60;
+			return rest ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`;
+		}
 
 		/** Presence light: busy while a turn runs, orange after a failed wake, lime when the session exists, stone otherwise. */
 		function presenceOf(status, lastTurn, sessionId) {
@@ -1938,19 +1944,13 @@ window.__ModuleLoader__.load({
 
 		// ---------------------------------------------------------------- task state, in the owner's words
 
-		const isWaiting = t => !t.resolved && (t.state === "review_ready" || t.state === "blocked" || t.state === "failed");
-		const isRunning = t => !t.resolved && t.state === "working";
+		const displayOf = t => t?.experience?.display || { state: "idle", label: "等待下一步" };
+		const isWaiting = t => !t.resolved && ["review", "decision", "failed"].includes(displayOf(t).state);
+		const isRunning = t => !t.resolved && displayOf(t).state === "working";
 		function taskPill(t) {
 			if (!t) return ["", "idle"];
-			if (t.state === "done") return ["已完成", "done"];
-			if (t.resolved) return ["已归档", "idle"];
-			if (t.state === "review_ready") return ["待验收", "wait"];
-			if (t.state === "blocked") return [t.experience?.reason || "等你", "wait"];
-			if (t.state === "failed") return ["失败", "fail"];
-			if (t.state === "paused") return ["已暂停", "idle"];
-			if (t.state === "stopped") return ["已停止", "idle"];
-			if (t.experience?.execution?.phase === "queued") return ["排队中", "run"];
-			return ["进行中", "run"];
+			const display = displayOf(t), tone = ({ done: "done", review: "wait", decision: "wait", failed: "fail", working: "run", queued: "run" })[display.state] || "idle";
+			return [display.label, tone];
 		}
 		function Pill({ tone, children }) { return h("span", { className: "mp4-pill mp4-" + tone }, children); }
 		/** Pieces of one line, set apart by space (no separator characters). */
@@ -1960,18 +1960,10 @@ window.__ModuleLoader__.load({
 		 * 排队 dashed grey, 进行中 half blue, 待拍板 yellow with a pause, 待验收 three-quarters yellow, 失败 red with a bar,
 		 * 已完成 solid green with a check, 已归档 grey with a cross.
 		 */
-		const STATUS_LOOK = { queued: ["排队中", "#8d8d8d"], working: ["进行中", "#0090ff"], decision: ["待拍板", "#eab308"], review: ["待验收", "#eab308"], failed: ["失败", "#e5484d"], paused: ["已暂停", "#8d8d8d"], stopped: ["已停止", "#8d8d8d"], done: ["已完成", "#30a46c"], archived: ["已归档", "#8d8d8d"], note: ["提醒", "#8d8d8d"] };
+		const STATUS_LOOK = { queued: ["排队中", "#8d8d8d"], working: ["执行中", "#0090ff"], idle: ["等待下一步", "#8d8d8d"], decision: ["待拍板", "#eab308"], review: ["待验收", "#eab308"], failed: ["失败", "#e5484d"], paused: ["已暂停", "#8d8d8d"], stopped: ["已停止", "#8d8d8d"], done: ["已完成", "#30a46c"], archived: ["已归档", "#8d8d8d"], note: ["提醒", "#8d8d8d"] };
 		function taskStatus(t) {
 			if (!t) return "queued";
-			if (t.state === "done") return "done";
-			if (t.resolved) return "archived";
-			if (t.state === "review_ready") return "review";
-			if (t.state === "blocked") return "decision";
-			if (t.state === "failed") return "failed";
-			if (t.state === "paused") return "paused";
-			if (t.state === "stopped") return "stopped";
-			if (t.experience?.execution?.phase === "queued") return "queued";
-			return "working";
+			return displayOf(t).state;
 		}
 		function StatusIcon({ status, size = 14 }) {
 			const [label, color] = STATUS_LOOK[status] || STATUS_LOOK.queued;
@@ -2544,8 +2536,7 @@ window.__ModuleLoader__.load({
 			if (thread.state === "failed") return ["执行失败", summary.next || ""];
 			if (thread.state === "paused") return ["已暂停", "恢复时会带上暂停期间发生的事"];
 			if (thread.state === "stopped") return ["已停止", "不再自动恢复，可以归档"];
-			// 进行中 but nobody is running it: say how long it has been quiet, not 「等待继续」.
-			if (!exp.execution?.active && exp.execution?.phase !== "queued" && thread.progress?.at) return [taskPill(thread)[0], `执行者空闲了 ${ago(thread.progress.at)}`];
+			if (!exp.execution?.active && exp.execution?.phase !== "queued" && thread.progress?.at) return [taskPill(thread)[0], `执行者已空闲 ${idleDuration(thread.progress.at)}`];
 			return [taskPill(thread)[0], (exp.execution?.active ? exp.execution.label : summary.next) || ""];
 		}
 
@@ -3136,9 +3127,9 @@ window.__ModuleLoader__.load({
 			});
 			const archive = (p, tasks) => run("list", async () => { for (const t of tasks) await act("updateThread", { projectId: p.id, threadId: t.id, resolved: true }); });
 			const taskRow = (p, t, quiet) => {
-				const [state] = taskPill(t), queued = t.experience?.execution?.phase === "queued";
-				// The counts beside the project already say 待处理 / 进行中; a row spells out only what differs from that.
-				const label = t.state === "review_ready" || t.state === "done" || (t.state === "working" && !queued) ? "" : state;
+				const [state] = taskPill(t);
+				// Every row uses the same canonical state as the detail card and project counts.
+				const label = state;
 				// Not in the middle of a turn: what the agent is writing would land in a task nobody sees.
 				const canArchive = !t.experience?.execution?.active;
 				return h("div", { key: t.id, className: "mp4-tree-row mp4-tree-child" + (canArchive ? " mp4-tree-can-archive" : "") },
@@ -5841,7 +5832,7 @@ div:has(> [data-slot="sidebar.right.tab.guide.entry"] [data-mira-guide-skip]){di
 		exports.inject = inject;
 		exports.executionRows = executionRows;
 		exports.livePosts = livePosts;
-		exports.skillDiff = skillDiff; exports.kanbanLine = kanbanLine; exports.STATUS_LOOK = STATUS_LOOK; exports.bannerOf = bannerOf; exports.timelineRows = timelineRows; exports.deliveredFiles = deliveredFiles; exports.sizeLabel = sizeLabel;
+		exports.skillDiff = skillDiff; exports.kanbanLine = kanbanLine; exports.STATUS_LOOK = STATUS_LOOK; exports.bannerOf = bannerOf; exports.timelineRows = timelineRows; exports.deliveredFiles = deliveredFiles; exports.sizeLabel = sizeLabel; exports.idleDuration = idleDuration;
 		exports.mentionCandidates = mentionCandidates; exports.deliveryOrder = deliveryOrder; exports.titledOnly = titledOnly; exports.mentionClipboard = mentionClipboard; exports.mentionText = mentionText; exports.mentionNames = mentionNames; exports.mentionRule = mentionRule; exports.iconSpec = iconSpec; exports.modelName = modelName; exports.executorOf = executorOf; exports.shownName = shownName; exports.isProjectExecutor = isProjectExecutor; exports.taskStatus = taskStatus; exports.projectLook = projectLook; exports.layoutTimeline = layoutTimeline; exports.readWake = readWake; exports.wakeMessages = wakeMessages; exports.typedInSession = typedInSession; exports.workspaceScene = workspaceScene; exports.inboxItems = inboxItems; exports.miraScene = miraScene; exports.sceneShift = sceneShift; exports.isTemplate = isTemplate; exports.lookCells = lookCells; exports.lookPortrait = lookPortrait; exports.bestTemplate = bestTemplate; exports.hotkeyFrom = hotkeyFrom; exports.hotkeyMatches = hotkeyMatches; exports.hotkeyLabel = hotkeyLabel; exports.LOOK_TEMPLATES = LOOK_TEMPLATES; exports.LINE_BODIES = LINE_BODIES; exports.LINE_ACCESSORIES = LINE_ACCESSORIES; exports.ICONS = ICONS; exports.PROJECT_TINTS = PROJECT_TINTS; exports.PROJECT_ICON_NAMES = PROJECT_ICON_NAMES; exports.PROJECT_ICON_SHAPES = PROJECT_ICON_SHAPES;
 		exports.createRevisionFeed = createRevisionFeed;
 		exports.pickAsk = pickAsk; exports.inboxProjects = inboxProjects; exports.inboxNotes = inboxNotes; exports.noteAsks = noteAsks; exports.suggestionsFor = suggestionsFor; exports.panelFits = panelFits;
