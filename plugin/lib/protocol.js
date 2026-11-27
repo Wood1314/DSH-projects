@@ -11,6 +11,7 @@ import { RUNTIME_LABELS } from './external-runtime.js'
 
 export const STATE_LABEL = {
   working: '进行中', blocked: '等你', review_ready: '待验收', done: '完成', failed: '失败',
+  paused: '已暂停', stopped: '已停止',
 }
 
 export const CARD_KIND_LABEL = {

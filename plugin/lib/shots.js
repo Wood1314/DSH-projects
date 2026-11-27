@@ -17,7 +17,7 @@ export const MAX_IMAGE_BYTES = 3 * 1024 * 1024
 export const FRESH_MS = 10 * 60_000
 const KEEP = 30, KEEP_MS = 3 * 86_400_000, TEXT_CLIP = 3000, TASKS = 80, DONE_DAYS = 60, MATCH_TIMEOUT_MS = 30_000
 const ID = /^s_[0-9a-f]{12}$/, REPLY_WAIT_MS = 25_000
-const STATE = { open: '进行中', working: '进行中', blocked: '等他回答', review_ready: '待验收', failed: '没做成', done: '已完成' }
+const STATE = { open: '进行中', working: '进行中', blocked: '等他回答', review_ready: '待验收', failed: '没做成', done: '已完成', paused: '已暂停', stopped: '已停止' }
 
 export const SHOT_SYSTEM = `你帮他把一张截图送到对的对话里。他正在别处看东西（文章、网页、文档、聊天、代码），截了一块，想接着以前的某个对话问。给你的是：截图里认出来的文字、截图时在前台的应用和窗口标题、他所有的对话（任务、项目讨论、个人助理）。
 

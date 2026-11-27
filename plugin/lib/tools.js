@@ -5,7 +5,7 @@
  * memory tools exist for Mira alone.
  */
 
-import { CARD_ACTIONS, CARD_KINDS, COORDINATOR, MIRA, THREAD_STATES, PRIORITIES, workerKey } from './store.js'
+import { CARD_ACTIONS, CARD_KINDS, COORDINATOR, MIRA, WORKER_STATES, THREAD_STATES, PRIORITIES, workerKey } from './store.js'
 import { renderCard, renderItem, renderMemory, escapeText, STATE_LABEL } from './protocol.js'
 import { ProjectFiles } from './files.js'
 import { landingNote } from './worktrees.js'
@@ -247,7 +247,7 @@ export function createTools({ defineTool, store, driver, actions, files, devices
     description: '更新你这个线程的卡片：一句话摘要、状态、清单、优先级、标题。用户在「项目任务」、左边栏和任务页上看的就是这张卡。',
     parameters: {
       summary: { type: 'string', description: '一句话，30 字以内：现在做到哪、结果是什么。交付时只写交付了什么（例如「已生成 invitation.html，暖色单页」）；路径、大小、统计和过程写在对话里，不写进这里。' },
-      state: { type: 'string', enum: THREAD_STATES, description: `working=${STATE_LABEL.working}，blocked=${STATE_LABEL.blocked}，review_ready=${STATE_LABEL.review_ready}，done=${STATE_LABEL.done}，failed=${STATE_LABEL.failed}` },
+      state: { type: 'string', enum: WORKER_STATES, description: `working=${STATE_LABEL.working}，blocked=${STATE_LABEL.blocked}，review_ready=${STATE_LABEL.review_ready}，done=${STATE_LABEL.done}，failed=${STATE_LABEL.failed}。暂停/停止由用户设置，不在这里` },
       acceptance_message_id: { type: 'string', description: 'GitLab 项目口头验收时，引用本次交付后用户明确验收这条线程的原话消息 id。不能引用助理的话或条件句。' },
       checklist: {
         type: 'array', description: '任务页上的「怎么算完成」：3 到 6 条做完后能核对的结果。会整体替换：每次传整张清单，做到的那条 done 设为 true，其余照抄。做到一条勾一条；设 review_ready 时做到的都要勾上。',

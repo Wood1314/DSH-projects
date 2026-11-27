@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>任务状态管理改造 · 界面原型</title>
+<style>
+  :root{
+    --bg:#101014;--panel:#17171c;--panel2:#1d1d23;--line:#2b2b33;
+    --fg:#e8e8ec;--fg2:#9a9aa4;--fg3:#6e6e78;
+    --blue:#3b82f6;--green:#30a46c;--yellow:#eab308;--red:#e5484d;--gray:#8d8d8d;--stone:#7d7d6e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--fg);font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;padding:32px}
+  h1{font-size:20px;font-weight:600;margin-bottom:6px}
+  .sub{color:var(--fg2);margin-bottom:28px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .panel h2{font-size:15px;font-weight:600;margin-bottom:12px;color:var(--fg)}
+  .panel .hint{color:var(--fg3);font-size:12px;margin-top:10px}
+
+  .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:500}
+  .c-working{background:rgba(59,130,246,.14);color:var(--blue)}
+  .c-paused{background:rgba(138,138,148,.16);color:var(--gray)}
+  .c-stopped{background:rgba(125,125,110,.18);color:var(--stone)}
+  .c-review{background:rgba(234,179,8,.14);color:var(--yellow)}
+  .c-failed{background:rgba(229,72,77,.14);color:var(--red)}
+  .c-done{background:rgba(48,164,108,.14);color:var(--green)}
+
+  .dot{width:7px;height:7px;border-radius:50%;flex:none}
+  .d-run{background:var(--blue);box-shadow:0 0 0 3px rgba(59,130,246,.25);animation:pulse 1.6s infinite}
+  .d-queue{background:var(--yellow)}
+  .d-idle{background:var(--gray)}
+  @keyframes pulse{50%{opacity:.45}}
+
+  .row{display:flex;align-items:center;gap:12px;padding:11px 10px;border-radius:9px;border:1px solid transparent}
+  .row+.row{margin-top:6px}
+  .row:hover{background:var(--panel2);border-color:var(--line)}
+  .row .t{flex:1;min-width:0}
+  .row .t b{display:block;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .t span{color:var(--fg2);font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .alive{font-size:12px;color:var(--fg2);display:flex;align-items:center;gap:5px;min-width:96px;justify-content:flex-end}
+  .alive .ago{color:var(--fg3)}
+  .ago-warn{color:var(--yellow)}
+
+  .btns{display:flex;gap:6px}
+  .btn{border:1px solid var(--line);background:transparent;color:var(--fg2);border-radius:7px;padding:3px 10px;font-size:12px;cursor:pointer}
+  .btn:hover{color:var(--fg);border-color:var(--fg3)}
+  .btn.primary{border-color:rgba(59,130,246,.5);color:var(--blue)}
+  .btn.warn{border-color:rgba(229,72,77,.4);color:var(--red)}
+
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+  .card header b{font-size:16px;flex:1}
+  .meta{font-size:12.5px;color:var(--fg2);margin-bottom:12px}
+  .meta .m{margin-right:14px}
+  .statebar{display:flex;align-items:center;justify-content:space-between;background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.25);border-radius:9px;padding:9px 12px;margin-bottom:12px}
+  .statebar.stalled{background:rgba(234,179,8,.07);border-color:rgba(234,179,8,.3)}
+  .statebar.down{background:rgba(229,72,77,.07);border-color:rgba(229,72,77,.3)}
+  .statebar .l{font-size:13px}
+  .statebar .l b{font-weight:600}
+  .check{list-style:none;margin:0 0 12px}
+  .check li{font-size:13px;color:var(--fg2);padding:4px 0 4px 24px;position:relative}
+  .check li.done{color:var(--fg);text-decoration:line-through;text-decoration-color:var(--fg3)}
+  .check li::before{content:"";position:absolute;left:2px;top:8px;width:13px;height:13px;border:1.5px solid var(--fg3);border-radius:4px}
+  .check li.done::before{background:var(--green);border-color:var(--green)}
+
+  .note{border-left:3px solid var(--blue);background:rgba(59,130,246,.06);padding:8px 12px;border-radius:0 8px 8px 0;font-size:12.5px;color:var(--fg2);margin-top:10px}
+  .note b{color:var(--fg)}
+  .legend{margin-top:24px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .legend .item{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+  .legend .item b{display:block;font-size:13px;margin-bottom:4px}
+  .legend .item p{font-size:12px;color:var(--fg2)}
+  .tag{display:inline-block;font-size:11px;color:var(--fg3);border:1px solid var(--line);border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+</style>
+</head>
+<body>
+<h1>任务状态管理 · 界面原型</h1>
+<p class="sub">左：项目任务列表（含存活状态与手动控制）。右：一张「进行中但执行者已停」的任务卡片，即这次要解决的问题。下方是各状态与动作说明。</p>
+
+<div class="cols">
+  <div class="panel">
+    <h2>项目任务列表</h2>
+
+    <div class="row">
+      <span class="chip c-working"><span class="dot d-run"></span>进行中</span>
+      <div class="t"><b>修复登录页在 iOS 上的样式错位</b><span>改到 Safari 兼容写法，两处已过自测</span></div>
+      <div class="alive"><span class="dot d-run"></span>跑着</div>
+      <div class="btns"><button class="btn">暂停</button><button class="btn warn">停止</button></div>
+    </div>
+
+    <div class="row">
+      <span class="chip c-working"><span class="dot d-queue"></span>进行中</span>
+      <div class="t"><b>导出月度统计报表</b><span>排在上一轮唤醒后面，马上轮到</span></div>
+      <div class="alive"><span class="dot d-queue"></span>排队中</div>
+      <div class="btns"><button class="btn">暂停</button><button class="btn warn">停止</button></div>
+    </div>
+
+    <div class="row" style="border-color:rgba(234,179,8,.35)">
+      <span class="chip c-working"><span class="dot d-idle"></span>进行中</span>
+      <div class="t"><b>整理安卓漏洞复现环境</b><span>执行者上轮已结束，任务还标着进行中</span></div>
+      <div class="alive"><span class="dot d-idle"></span>空闲 <span class="ago ago-warn">47 分钟</span></div>
+      <div class="btns"><button class="btn primary">补叫一次</button><button class="btn">暂停</button><button class="btn warn">停止</button></div>
+    </div>
+
+    <div class="row">
+      <span class="chip c-paused">已暂停</span>
+      <div class="t"><b>给落地页换一版配色</b><span>你叫停的：恢复时会带上暂停期间的新消息</span></div>
+      <div class="alive">不派活</div>
+      <div class="btns"><button class="btn primary">恢复</button><button class="btn warn">停止</button></div>
+    </div>
+
+    <div class="row">
+      <span class="chip c-failed">失败</span>
+      <div class="t"><b>接入第三方推送服务</b><span>唤醒连续失败 2 次：模型连接超时</span></div>
+      <div class="alive">看门狗置为失败</div>
+      <div class="btns"><button class="btn primary">重试</button><button class="btn">归档</button></div>
+    </div>
+
+    <div class="row">
+      <span class="chip c-stopped">已停止</span>
+      <div class="t"><b>调研竞品定价策略</b><span>你手动停止：不再恢复，可随时归档</span></div>
+      <div class="alive">已收线</div>
+      <div class="btns"><button class="btn">归档</button></div>
+    </div>
+
+    <div class="row">
+      <span class="chip c-review">待验收</span>
+      <div class="t"><b>修复报告回链在 Windows 上的发布失败</b><span>已交付，含验证文件</span></div>
+      <div class="alive">—</div>
+      <div class="btns"><button class="btn primary">验收</button></div>
+    </div>
+
+    <p class="hint">悬停任务时显示操作按钮（与现有「归档」按钮同一位置）。状态颜色沿用现有配色。</p>
+  </div>
+
+  <div class="card">
+    <header>
+      <span class="chip c-working"><span class="dot d-idle"></span>进行中</span>
+      <b>整理安卓漏洞复现环境</b>
+      <span class="chip" style="background:transparent;border:1px solid var(--line);color:var(--fg3)">P1</span>
+    </header>
+    <p class="meta">
+      <span class="m">负责人：工程师</span>
+      <span class="m">今天 10:12 开任务</span>
+      <span class="m">分支 codex/mira/t_92c1</span>
+    </p>
+
+    <div class="statebar stalled">
+      <div class="l"><b>执行者空闲 47 分钟</b> · 上一轮 11:03 正常结束，之后没有任何进展</div>
+      <div class="btns"><button class="btn primary">补叫一次</button><button class="btn">暂停</button><button class="btn warn">停止</button></div>
+    </div>
+
+    <ul class="check">
+      <li class="done">选定 3 个公告漏洞并下载对应源码</li>
+      <li class="done">在模拟器里跑通第一个 PoC</li>
+      <li>剩下两个漏洞的复现脚本</li>
+      <li>打包成可交付的复现环境</li>
+    </ul>
+
+    <div class="note">
+      <b>看门狗接下来会怎么做：</b>10 分钟无进展且无人运行 → 自动补叫（最多 2 次，摘要里写「看门狗补叫」）；仍无动静 → 卡片置为<b style="color:var(--red)">失败</b>并通知你。你也可以现在就手动处理。
+    </div>
+    <div class="note" style="border-color:var(--gray)">
+      <b>这些动作不会误伤：</b>「待你决定」的任务不补叫；你接管中的任务（held）不动；每轮补叫都会写进事件日志，可回溯。
+    </div>
+  </div>
+</div>
+
+<div class="legend">
+  <div class="item"><b>存活状态 <span class="tag">派生，不入状态</span></b><p>「跑着 / 排队中 / 空闲 N 分钟」由事件日志和会话状态实时算出，卡片状态枚举不再兼职表达存活。</p></div>
+  <div class="item"><b>已暂停 <span class="tag">新增状态</span></b><p>不派活、保留一切进度和待读消息；「恢复」会把暂停期间的事一并带给执行者。复用现有接管闸门。</p></div>
+  <div class="item"><b>已停止 <span class="tag">新增状态</span></b><p>用户明确叫停，不再自动恢复，可归档。执行者会话异常结束时也可能自动置为此态。</p></div>
+  <div class="item"><b>补叫一次 <span class="tag">手动</span></b><p>空闲任务上直接再唤醒执行者一轮，不等看门狗的 10 分钟阈值。</p></div>
+  <div class="item"><b>自动落卡 <span class="tag">会话结束钩子</span></b><p>唤醒连续失败、外部执行会话结束时，卡片自动从「进行中」落为「失败/已停止」，摘要写明原因。</p></div>
+  <div class="item"><b>暂停/恢复/停止 <span class="tag">命令口</span></b><p>除了界面按钮，个人助理也听得懂「把 X 暂停」「停掉 X」，规则同现有「归档任务」。</p></div>
+</div>
+</body>
+</html>

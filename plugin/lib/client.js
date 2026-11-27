@@ -25,6 +25,8 @@ window.__ModuleLoader__.load({
 			review_ready: { label: "待验收", tone: "lav" },
 			done: { label: "完成", tone: "lime" },
 			failed: { label: "失败", tone: "orange" },
+			paused: { label: "已暂停", tone: "stone" },
+			stopped: { label: "已停止", tone: "stone" },
 			archived: { label: "已归档", tone: "stone" },
 		};
 		const KIND = {
@@ -1945,6 +1947,8 @@ window.__ModuleLoader__.load({
 			if (t.state === "review_ready") return ["待验收", "wait"];
 			if (t.state === "blocked") return [t.experience?.reason || "等你", "wait"];
 			if (t.state === "failed") return ["失败", "fail"];
+			if (t.state === "paused") return ["已暂停", "idle"];
+			if (t.state === "stopped") return ["已停止", "idle"];
 			if (t.experience?.execution?.phase === "queued") return ["排队中", "run"];
 			return ["进行中", "run"];
 		}
@@ -1956,7 +1960,7 @@ window.__ModuleLoader__.load({
 		 * 排队 dashed grey, 进行中 half blue, 待拍板 yellow with a pause, 待验收 three-quarters yellow, 失败 red with a bar,
 		 * 已完成 solid green with a check, 已归档 grey with a cross.
 		 */
-		const STATUS_LOOK = { queued: ["排队中", "#8d8d8d"], working: ["进行中", "#0090ff"], decision: ["待拍板", "#eab308"], review: ["待验收", "#eab308"], failed: ["失败", "#e5484d"], done: ["已完成", "#30a46c"], archived: ["已归档", "#8d8d8d"], note: ["提醒", "#8d8d8d"] };
+		const STATUS_LOOK = { queued: ["排队中", "#8d8d8d"], working: ["进行中", "#0090ff"], decision: ["待拍板", "#eab308"], review: ["待验收", "#eab308"], failed: ["失败", "#e5484d"], paused: ["已暂停", "#8d8d8d"], stopped: ["已停止", "#8d8d8d"], done: ["已完成", "#30a46c"], archived: ["已归档", "#8d8d8d"], note: ["提醒", "#8d8d8d"] };
 		function taskStatus(t) {
 			if (!t) return "queued";
 			if (t.state === "done") return "done";
@@ -1964,6 +1968,8 @@ window.__ModuleLoader__.load({
 			if (t.state === "review_ready") return "review";
 			if (t.state === "blocked") return "decision";
 			if (t.state === "failed") return "failed";
+			if (t.state === "paused") return "paused";
+			if (t.state === "stopped") return "stopped";
 			if (t.experience?.execution?.phase === "queued") return "queued";
 			return "working";
 		}
@@ -2407,12 +2413,25 @@ window.__ModuleLoader__.load({
 			const reviewAction = thread.state !== "review_ready" || thread.resolved ? null
 				: inTask || ownSession ? h("button", { type: "button", className: "mp4-btn mp4-btn-strong", onClick: showChanges }, "查看交付")
 				: h("button", { type: "button", className: "mp4-btn mp4-btn-strong", disabled: accepting || !mergeReady, onClick: accept }, project.gitlab ? (mr?.status === "merge_error" ? "重试合并" : "验收通过并合并") : "验收通过");
+			// The owner's hand on a running task: pause it, wake a quiet one, or stop it outright (paused → resume).
+			const [controlling, setControlling] = useState(false), [controlError, setControlError] = useState(null);
+			const control = async (op, label) => {
+				setControlling(true); setControlError(null);
+				try { await act(op, { projectId: project.id, threadId: thread.id }); } catch (e) { setControlError(`${label}没成：${e.message}`); } finally { setControlling(false); }
+			};
+			const controlActions = thread.resolved || thread.state === "done" || thread.state === "review_ready" || thread.state === "blocked" ? null
+				: h("span", { className: "mp4-banner-actions" },
+					thread.state === "paused" ? h("button", { type: "button", className: "mp4-btn", disabled: controlling, onClick: () => control("resumeTask", "恢复") }, "恢复") : null,
+					thread.state === "working" && !thread.held ? h("button", { type: "button", className: "mp4-btn", disabled: controlling, onClick: () => control("nudgeTask", "补叫") }, "补叫一次") : null,
+					thread.state === "working" && !thread.held ? h("button", { type: "button", className: "mp4-btn", disabled: controlling, onClick: () => control("pauseTask", "暂停") }, "暂停") : null,
+					["working", "paused", "failed"].includes(thread.state) ? h("button", { type: "button", className: "mp4-btn", disabled: controlling, onClick: () => control("stopTask", "停止") }, "停止") : null);
 			const checkRows = checks.map((c, i) => h("div", { key: i, className: "mp4-check" + (c.done ? " mp4-check-done" : "") }, h("span", { className: "mp4-check-mark" }, c.done ? h(Icon, { name: "check", size: 14 }) : h("i", { className: "mp4-check-todo" })), h("span", null, c.text)));
 			const brief = thread.brief || summary.goal;
 			// A board of what the owner needs, in the order they read it: where it stands, why it exists, what came out, how it went.
 			return h(React.Fragment, null,
-				h(TaskBanner, { project, thread, action: reviewAction }),
+				h(TaskBanner, { project, thread, action: reviewAction || controlActions }),
 				acceptError ? h("p", { className: "mp-error", role: "alert" }, acceptError) : null,
+				controlError ? h("p", { className: "mp-error", role: "alert" }, controlError) : null,
 				brief || asked.length || related ? h(CardGroup, { label: "背景" },
 					brief ? h("div", { className: "mp4-says" }, h(Clamp, { text: brief })) : null,
 					asked.slice(-2).map(m => h("figure", { key: m.id, className: "mp4-quote" },
@@ -2431,11 +2450,11 @@ window.__ModuleLoader__.load({
 		}
 
 		/** What a state change means to the owner, by the state it moved to (the server's line names the mechanics). */
-		const STATE_EVENT = { working: "开始执行", in_progress: "开始执行", review_ready: "交付了，待验收", blocked: "停下来等你拍板", failed: "执行失败", done: "已验收" };
+		const STATE_EVENT = { working: "开始执行", in_progress: "开始执行", review_ready: "交付了，待验收", blocked: "停下来等你拍板", failed: "执行失败", paused: "你暂停了任务", stopped: "你停止了任务", done: "已验收" };
 		/** Task status by the state an event moved it to. */
-		const STATE_STATUS = { review_ready: "review", working: "working", in_progress: "working", blocked: "decision", failed: "failed", done: "done" };
+		const STATE_STATUS = { review_ready: "review", working: "working", in_progress: "working", blocked: "decision", failed: "failed", paused: "paused", stopped: "stopped", done: "done" };
 		/** A state name an agent wrote into its prose, such as 「（review_ready）」, read out in words. Display only. */
-		const RAW_STATE_WORD = { review_ready: "待验收", in_progress: "进行中", working: "进行中", blocked: "待拍板", failed: "失败", done: "已完成" };
+		const RAW_STATE_WORD = { review_ready: "待验收", in_progress: "进行中", working: "进行中", blocked: "待拍板", failed: "失败", paused: "已暂停", stopped: "已停止", done: "已完成" };
 		const plainStates = text => String(text || "").replace(/review_ready|in_progress/g, m => RAW_STATE_WORD[m]).replace(/（(working|blocked|failed|done)）/g, (_m, w) => `（${RAW_STATE_WORD[w]}）`);
 		/**
 		 * A task's history as rows: what was said and what changed, oldest first. Who said it is written out ("你", the executor's
@@ -2523,6 +2542,10 @@ window.__ModuleLoader__.load({
 			// The head already says it waits on the owner; the detail says what about, not the same words again.
 			if (thread.state === "blocked") return ["待拍板", [exp.reason, summary.progress, summary.next].find(x => x && !/^等你(拍板|回答)/.test(x)) || ""];
 			if (thread.state === "failed") return ["执行失败", summary.next || ""];
+			if (thread.state === "paused") return ["已暂停", "恢复时会带上暂停期间发生的事"];
+			if (thread.state === "stopped") return ["已停止", "不再自动恢复，可以归档"];
+			// 进行中 but nobody is running it: say how long it has been quiet, not 「等待继续」.
+			if (!exp.execution?.active && exp.execution?.phase !== "queued" && thread.progress?.at) return [taskPill(thread)[0], `执行者空闲了 ${ago(thread.progress.at)}`];
 			return [taskPill(thread)[0], (exp.execution?.active ? exp.execution.label : summary.next) || ""];
 		}
 
@@ -5328,7 +5351,7 @@ button.mp4-dock-note-text{all:unset;box-sizing:border-box;cursor:pointer;min-wid
 .mp4-banner{display:flex;align-items:center;gap:12px;padding:12px;border:.5px solid var(--mp4-hair2);border-radius:8px;background:var(--mp4-fill)}.mp4-banner-icon{flex:none;display:inline-flex;width:20px;height:20px}
 .mp4-banner-line{margin:0;display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;line-height:24px;color:var(--mp4-fg)}.mp4-banner-line>svg{flex:none}.mp4-banner-line>.mp4-muted{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mp4-banner-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.mp4-banner-text b{font-size:14px;line-height:24px;font-weight:500;color:var(--mp4-fg)}.mp4-banner-text span{font-size:14px;line-height:24px;color:var(--mp4-fg3);overflow-wrap:anywhere}
-.mp4-banner .mp4-btn{flex:none;height:32px;padding:0 12px;border-radius:8px;font-weight:500}.mp4-btn.mp4-btn-strong{background:var(--rx-gray-12);color:var(--rx-gray-1);border-color:var(--rx-gray-12)}.mp4-btn.mp4-btn-strong:hover{background:var(--rx-gray-11);border-color:var(--rx-gray-11)}.mp4-btn[disabled]{opacity:.5;cursor:default}
+.mp4-banner .mp4-btn{flex:none;height:32px;padding:0 12px;border-radius:8px;font-weight:500}.mp4-btn.mp4-btn-strong{background:var(--rx-gray-12);color:var(--rx-gray-1);border-color:var(--rx-gray-12)}.mp4-btn.mp4-btn-strong:hover{background:var(--rx-gray-11);border-color:var(--rx-gray-11)}.mp4-btn[disabled]{opacity:.5;cursor:default}.mp4-banner-actions{flex:none;display:inline-flex;gap:8px}
 .mp4-quote{margin:8px 0 0;display:flex;flex-direction:column;gap:4px}.mp4-quote blockquote{margin:0;padding:0 0 0 12px;border-left:2px solid var(--mp4-hair2);font-size:14px;line-height:24px;color:var(--mp4-fg)}.mp4-quote figcaption{padding-left:12px;font-size:14px;line-height:24px;color:var(--mp4-fg3)}
 .mp4-now{margin:0 0 8px;font-size:14px;line-height:24px;color:var(--mp4-fg)}.mp4-fold-body{margin:4px 0 0}
 .mp4-agents-top{display:flex;justify-content:flex-end}.mp4-btn.mp4-askmira,.mp4-link-btn.mp4-askmira{align-self:flex-start;display:inline-flex;align-items:center;gap:4px}.mp4-strategy-k{display:inline-flex;gap:8px}.mp4-strategy-links{display:inline-flex;align-items:center;gap:16px}

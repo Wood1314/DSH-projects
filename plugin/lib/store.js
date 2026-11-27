@@ -20,7 +20,11 @@ export const THREAD_INPUTS_MAX = 60
 export const MIRA = 'mira'
 export const workerKey = threadId => `w:${threadId}`
 
-export const THREAD_STATES = ['working', 'blocked', 'review_ready', 'done', 'failed']
+export const THREAD_STATES = ['working', 'blocked', 'review_ready', 'done', 'failed', 'paused', 'stopped']
+/** Owner-only states: the owner pauses or stops a task; an executor never writes these. */
+export const OWNER_STATES = ['paused', 'stopped']
+/** What an executor may write with update_card. */
+export const WORKER_STATES = THREAD_STATES.filter(state => !OWNER_STATES.includes(state))
 export const PRIORITIES = ['P0', 'P1', 'P2', 'P3']
 export const CARD_KINDS = ['next_step', 'reminder', 'open_loop', 'recap', 'capture', 'morning']
 export const CARD_ACTIONS = ['open_thread', 'reply', 'save_memory', 'copy_text']

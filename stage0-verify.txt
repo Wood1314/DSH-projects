@@ -1,0 +1,1 @@
+阶段0端到端验证：这份文件用来确认文件发布链路在 Windows 上正常（createLock 替代 flock）。
