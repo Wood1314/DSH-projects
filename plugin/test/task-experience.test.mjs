@@ -13,17 +13,26 @@ test('queued, executing and idle work have one canonical display state without i
   assert.equal(view(thread(), { status: 'queued' }).reason, '排队中')
   assert.deepEqual(view(thread(), { status: 'queued' }).display, { state: 'queued', label: '排队中' })
   assert.equal(view(thread()).reason, '等待继续')
-  assert.deepEqual(view(thread()).display, { state: 'idle', label: '等待下一步' })
+  assert.deepEqual(view(thread()).display, { state: 'idle', label: '等待下一步', detail: null })
   assert.equal(view(thread(), { status: 'running' }).group, 'executing')
   assert.deepEqual(view(thread(), { status: 'running' }).display, { state: 'working', label: '执行中' })
 })
 
-test('an idle task whose checklist is complete reads as awaiting review, while explicit states win', () => {
-  const complete = thread({ checklist: [{ text: '给出建议', done: true }] })
-  assert.deepEqual(view(complete).display, { state: 'review', label: '待验收', inferred: true })
-  assert.deepEqual(view({ ...complete, state: 'review_ready' }).display, { state: 'review', label: '待验收' })
-  assert.deepEqual(view({ ...complete, state: 'done' }).display, { state: 'done', label: '已完成' })
-  assert.deepEqual(view({ ...complete, state: 'working' }, { status: 'running' }).display, { state: 'working', label: '执行中' })
+test('idle never implies delivery or completion; explicit workflow events have priority', () => {
+  const completeChecklist = thread({ checklist: [{ text: '给出建议', done: true }] })
+  assert.deepEqual(view(completeChecklist).display, { state: 'idle', label: '等待下一步', detail: null })
+  assert.deepEqual(view({ ...completeChecklist, state: 'review_ready' }).display, { state: 'review', label: '待验收' })
+  assert.deepEqual(view({ ...completeChecklist, state: 'done' }).display, { state: 'done', label: '已完成' })
+  assert.deepEqual(view({ ...completeChecklist, state: 'working' }, { status: 'running' }).display, { state: 'working', label: '执行中' })
+})
+
+test('waiting for the user and a resumable pause expose the concrete reason', () => {
+  const waiting = thread({ state: 'blocked', summary: '缺少仓库地址', decisionIds: ['d_one'] })
+  const decisions = new Map([['d_one', { question: '仓库地址是什么？', chosen: null }]])
+  assert.deepEqual(taskExperience(waiting, { status: 'idle', children: [] }, decisions).display,
+    { state: 'decision', label: '等待用户', detail: '仓库地址是什么？' })
+  assert.deepEqual(view(thread({ state: 'paused', summary: '用户要求先停一下' })).display,
+    { state: 'paused', label: '阶段暂停', detail: '用户要求先停一下' })
 })
 
 test('a model turn waiting on a device does not turn queued work into executing work', () => {

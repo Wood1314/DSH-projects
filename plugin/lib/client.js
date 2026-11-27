@@ -2532,9 +2532,9 @@ window.__ModuleLoader__.load({
 			if (thread.resolved) return ["已归档", when];
 			if (thread.state === "review_ready") return ["已交付，待验收", files.length ? `${when} 交付了 ${files.length} 个文件` : `${when} 交付`];
 			// The head already says it waits on the owner; the detail says what about, not the same words again.
-			if (thread.state === "blocked") return ["待拍板", [exp.reason, summary.progress, summary.next].find(x => x && !/^等你(拍板|回答)/.test(x)) || ""];
+			if (thread.state === "blocked") return [taskPill(thread)[0], exp.display?.detail || [exp.reason, summary.progress, summary.next].find(x => x && !/^等你(拍板|回答)/.test(x)) || ""];
 			if (thread.state === "failed") return ["执行失败", summary.next || ""];
-			if (thread.state === "paused") return ["已暂停", "恢复时会带上暂停期间发生的事"];
+			if (thread.state === "paused") return [taskPill(thread)[0], exp.display?.detail || "恢复时会带上暂停期间发生的事"];
 			if (thread.state === "stopped") return ["已停止", "不再自动恢复，可以归档"];
 			if (!exp.execution?.active && exp.execution?.phase !== "queued" && thread.progress?.at) return [taskPill(thread)[0], `执行者已空闲 ${idleDuration(thread.progress.at)}`];
 			return [taskPill(thread)[0], (exp.execution?.active ? exp.execution.label : summary.next) || ""];
