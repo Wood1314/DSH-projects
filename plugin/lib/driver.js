@@ -401,8 +401,12 @@ export class Driver {
         slot.again = false
         const project = this.store.get(projectId)
         // v4 harness: the owner is driving this task. Nothing is dispatched to an executor, and what arrives stays
-        // unread, until the owner hands it back (which wakes this key again).
-        if (key.startsWith('w:') && project.threads?.get(key.slice(2))?.heldAt) break
+        // unread, until the owner hands it back (which wakes this key again). The owner may also have paused the task:
+        // same gate, and resuming wakes the key the same way.
+        if (key.startsWith('w:')) {
+          const task = project.threads?.get(key.slice(2))
+          if (task?.heldAt || task?.state === 'paused') break
+        }
         let unread = this.store.unread(project, key)
         let newest = unread.at(-1)?.seq ?? 0
         if (unread.length === 0 || newest <= slot.wokenThrough) break

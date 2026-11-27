@@ -74,6 +74,11 @@ export class FileBlobs {
     if (this.sharedLock) return this.sharedLock(run)
     await this.initialize()
     if (process.platform === 'darwin') return this.openLock(run)
+    // Windows ships no flock command and open() has no O_EXLOCK there either, so every
+    // publication would die at `spawn flock ENOENT` (reports never left the worktree).
+    // A lock file taken with O_CREAT|O_EXCL is atomic on NTFS; a crashed holder leaves
+    // it behind, so one older than STALE_MS is taken over.
+    if (process.platform === 'win32') return this.createLock(run)
     const child = spawn('flock', ['-x', join(this.root, '.quota.lock'), '-c', 'echo locked; read'], { stdio: ['pipe', 'pipe', 'ignore'] })
     let timer, settled = false
     try {
@@ -102,6 +107,21 @@ export class FileBlobs {
     }
     try { return await run() } finally { await handle.close() }
   }
+  async createLock(run) {
+    const path = join(this.root, '.quota.lock'), deadline = Date.now() + 15000, staleMs = 30000
+    let handle
+    for (;;) {
+      try { handle = await open(path, constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);break } catch (error) {
+        if (error?.code !== 'EEXIST') throw error
+        if (Date.now() > deadline) throw new Error('文件存储锁等待超时')
+        // The holder died without releasing: take over a lock file that has clearly gone stale.
+        try { const info = await lstat(path);if (Date.now() - info.mtimeMs > staleMs) await unlink(path).catch(() => {}) }
+        catch { /* the holder released it between EEXIST and lstat; the next pass takes it */ }
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+    }
+    try { return await run() } finally { await handle.close();await unlink(path).catch(() => {}) }
+  }
   async listObjects(directory = this.root) {
     await this.initialize()
     const output = []
@@ -118,7 +138,7 @@ export class FileBlobs {
   }
   async usage() { return (await this.listObjects()).reduce((sum, object) => sum + object.size, 0) }
   async deleteObject(object) {
-    if (typeof object.key !== 'string' || !object.key.startsWith(this.root + '/')) fail('垃圾回收对象超出存储目录')
+    if (typeof object.key !== 'string' || !object.key.startsWith(this.root + sep)) fail('垃圾回收对象超出存储目录')
     const info = await lstat(object.key)
     if (!info.isFile() || info.isSymbolicLink()) fail('垃圾回收对象不是普通文件')
     await unlink(object.key)
@@ -154,7 +174,12 @@ export class FileBlobs {
     const temp = join(parent, '.upload-' + randomUUID())
     const handle = await open(temp, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600)
     try {
-      await handle.writeFile(bytes);await handle.sync();await handle.close()
+      await handle.writeFile(bytes)
+      // The durable temp write is best-effort on win32: fsync there can be denied by the
+      // host sandbox (EPERM) and NTFS journals the write anyway; the read-side hash check
+      // still guards content integrity.
+      try { await handle.sync() } catch (error) { if (process.platform !== 'win32') throw error }
+      await handle.close()
       return await this.withLock(async () => {
         if (await this.exists(projectId, sha256)) return sha256
         // usage() includes this temp file, so the incoming bytes are already
@@ -163,8 +188,12 @@ export class FileBlobs {
         else if (this.quotaBytes !== undefined && await this.usage() > this.quotaBytes) fail('文件存储配额已满', 'FILE_QUOTA_EXCEEDED')
         try { await link(temp, dest) }
         catch (error) { if (error.code !== 'EEXIST') throw error;await this.read(projectId, sha256) }
-        const dir = await open(parent, constants.O_RDONLY | constants.O_DIRECTORY)
-        try { await dir.sync() } finally { await dir.close() }
+        if (process.platform !== 'win32') {
+          const dir = await open(parent, constants.O_RDONLY | constants.O_DIRECTORY)
+          try { await dir.sync() } finally { await dir.close() }
+        }
+        // win32: fsync on a directory handle fails with EPERM (unsupported), so only the
+        // temp file itself is synced there before the hard link is created.
         return sha256
       })
     } finally { await handle.close().catch(() => {});await unlink(temp).catch(() => {}) }

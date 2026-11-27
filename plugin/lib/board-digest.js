@@ -17,7 +17,7 @@ export const MAX_ACTIVE = 3
 export const MIN_GAP_MS = 10 * 60_000
 /** What counts as the project moving: words, tasks, deliveries, decisions. Bookkeeping (model switches, turns, reads) does not. */
 export const MOVES = new Set(['message.posted', 'thread.opened', 'thread.updated', 'thread.resolved', 'file.published', 'relay.sent', 'decision.asked', 'decision.answered', 'decision.withdrawn'])
-const STATE = { open: '进行中', working: '进行中', blocked: '等他拍板', review_ready: '做完了，等他验收', failed: '没做成', done: '已验收' }
+const STATE = { open: '进行中', working: '进行中', blocked: '等他拍板', review_ready: '做完了，等他验收', failed: '没做成', done: '已验收', paused: '他暂停了', stopped: '他停掉了' }
 const LEAK = /(?:[\w.-]+\/[\w./-]+)|\b(?:[tpsmf]_[0-9a-f]{6,}|session-[0-9a-f-]{8,})\b|#\d+|\[(?:t|w|d)\d+\]/
 
 export const DIGEST_SYSTEM = `你替他看一个项目，写「待你决定」看板上这个项目的一段话。他不想读执行者的原始汇报（满是文件名、路径、数字和术语），想一眼知道：这个项目现在走到哪了、做成了什么、卡在哪、要他做什么。

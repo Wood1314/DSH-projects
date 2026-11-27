@@ -7,19 +7,20 @@ import { randomBytes } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { CARD_ACTIONS, CARD_KINDS, COORDINATOR, MEMORY_SECTIONS, MIRA, PRIORITIES, THREAD_STATES, THREAD_INPUTS_MAX, dayKey, workerKey, EXECUTOR_ID, EXECUTOR_MEMBER } from './store.js'
+import { CARD_ACTIONS, CARD_KINDS, COORDINATOR, MEMORY_SECTIONS, MIRA, OWNER_STATES, PRIORITIES, THREAD_STATES, THREAD_INPUTS_MAX, dayKey, workerKey, EXECUTOR_ID, EXECUTOR_MEMBER } from './store.js'
 import { ThreadWorkspaces, repositoryAt, workspaceChanges } from './worktrees.js'
 import { ownerIcon } from './project-icons.js'
 import { RUNTIME_LABELS } from './external-runtime.js'
 import { normalizeGitlab } from './gitlab.js'
 import { normalizeMembers } from './members.js'
+import { STATE_LABEL } from './protocol.js'
 
 const MAX_TEXT = 20_000
 const NOTIFY_COORDINATOR = new Set(['review_ready', 'failed', 'done', 'blocked'])
 const MAX_OPEN_CARDS = 6
 const DAILY_CARDS = 3
 /** A thread in one of these states waits for nothing: its open decisions are moot. */
-const RETIRES_DECISIONS = { review_ready: '线程已交付待验收', done: '线程已完成', failed: '线程已失败' }
+const RETIRES_DECISIONS = { review_ready: '线程已交付待验收', done: '线程已完成', failed: '线程已失败', stopped: '线程已停止' }
 /** Card kinds that describe a moment (what to do next, what is stuck) and go stale when it passes; recaps and captures stay. */
 const STALE_KINDS = new Set(['next_step', 'reminder', 'open_loop'])
 /** Sources with actual authored content or a user choice; bare status bookkeeping cannot establish a fact. */
@@ -305,6 +306,52 @@ export class Actions {
     return { ok: true }
   }
 
+  /**
+   * The owner pauses a working task: its executor is not woken again until the task is resumed, and what arrives in the
+   * meantime waits in the inbox (the same gate the owner's own takeover uses). A turn already running is not cut off;
+   * `busy` says so, and it is the last one until the task is resumed.
+   */
+  pauseTask({ projectId, threadId }) {
+    const { thread } = this.ownedTask(projectId, threadId)
+    if (thread.state !== 'working') throw new Error(`这个任务现在是「${STATE_LABEL[thread.state] ?? thread.state}」，只有进行中的任务能暂停`)
+    const busy = this.driver.status(projectId, workerKey(threadId)) === 'running'
+    this.store.append(projectId, { type: 'thread.updated', threadId, patch: { state: 'paused' }, by: { kind: 'human', id: 'owner' } })
+    return { ok: true, busy }
+  }
+
+  /** The owner resumes a paused task: its executor is woken once, with what happened while the task was paused. */
+  resumeTask({ projectId, threadId }) {
+    const { project, thread, key, open } = this.ownedTask(projectId, threadId)
+    if (thread.state !== 'paused') return { ok: true, unchanged: true }
+    const paused = project.events.findLast(e => e.type === 'thread.updated' && e.threadId === threadId && e.patch?.state === 'paused')
+    const facts = this.handoffFacts(project, thread, paused?.seq ?? 0, null)
+    this.commit(projectId, { type: 'thread.updated', threadId, patch: { state: 'working' }, by: { kind: 'human', id: 'owner' } }, 'thread_state')
+    this.commit(projectId, { type: 'thread.released', threadId, runner: this.runnerOf(project, key), facts, by: { kind: 'human', id: 'owner' }, to: open ? [key] : [] }, 'handoff')
+    return { ok: true }
+  }
+
+  /** The owner stops a task outright: it will not be resumed or nudged again, and can be archived. Nothing is resolved. */
+  stopTask({ projectId, threadId }) {
+    const { project, thread } = this.ownedTask(projectId, threadId)
+    if (thread.state === 'done' || thread.resolved === true) throw new Error('这个任务已经结束了；要收进归档直接归档')
+    if (thread.state === 'stopped') return { ok: true, unchanged: true }
+    const event = this.store.append(projectId, { type: 'thread.updated', threadId, patch: { state: 'stopped' }, by: { kind: 'human', id: 'owner' } })
+    this.retireDecisions(project, threadId, '线程已停止', { kind: 'human', id: 'owner' })
+    this.retireCards(project, { threadId, before: event.at }, '线程已停止')
+    return { ok: true }
+  }
+
+  /** The owner wakes a quiet task's executor right away instead of waiting for the watchdog's threshold. */
+  nudgeTask({ projectId, threadId }) {
+    const { thread, key } = this.ownedTask(projectId, threadId)
+    if (thread.state !== 'working') throw new Error(`这个任务现在是「${STATE_LABEL[thread.state] ?? thread.state}」，只有进行中的任务能补叫`)
+    if (thread.heldAt) throw new Error('你正接管着这个任务；交回后执行者自己会动')
+    const status = this.driver.status(projectId, key)
+    if (status !== 'idle') return { ok: true, unchanged: true, status }
+    this.driver.schedule(projectId, key, 'nudge')
+    return { ok: true }
+  }
+
   ownerPost({ projectId, threadId, text: body, file_paths = [], typed }, context = {}) {
     const project = this.store.get(projectId)
     const content = text(body, '消息')
@@ -480,8 +527,8 @@ export class Actions {
     }
     const accepting = patch.state === 'done' && thread.state !== 'done'
     const event = this.store.append(projectId, { type: 'thread.updated', threadId, patch, by: { kind: 'human', id: 'owner' } })
-    if (patch.state === 'done' || patch.resolved === true) {
-      const why = patch.resolved === true ? '线程已归档' : '线程已验收'
+    if (patch.state === 'done' || patch.state === 'stopped' || patch.resolved === true) {
+      const why = patch.resolved === true ? '线程已归档' : patch.state === 'stopped' ? '线程已停止' : '线程已验收'
       this.retireDecisions(project, threadId, why, { kind: 'human', id: 'owner' })
       this.retireCards(project, { threadId, before: event.at }, why)
     }
@@ -631,6 +678,8 @@ export class Actions {
     }
     if (args.state !== undefined) {
       if (!THREAD_STATES.includes(args.state)) throw new Error(`state 只能是 ${THREAD_STATES.join(' / ')}`)
+      // The owner pauses or stops a task from the page or the personal assistant; an executor never writes those.
+      if (OWNER_STATES.includes(args.state)) throw new Error(`${args.state === 'paused' ? '「已暂停」' : '「已停止」'}由用户设置（页面按钮或个人助理），执行者不能写；要停下手上的活，先在对话里说清情况`)
       patch.state = args.state
     }
     // While a question waits for the owner the thread reads 「等你」; a worker busy on other parts does not change

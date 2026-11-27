@@ -134,5 +134,5 @@ test('the assistant deletes, restores and archives on the owner\'s words only, a
   assert.match(f.personal.snapshot().actions.at(-1).text, /归档了「写简介」/)
   assert.throws(() => f.personal.archiveTask({ projectId: f.projectId, threadId: f.threadId }, { messageId: tidy }), /已经归档/)
   // The assistant is told it can.
-  assert.match(hubRolePrompt(f.hubStore.get(HUB_ID)), /归档一个任务（hub_task_archive）、删除或恢复一个项目（hub_project_delete、hub_project_restore，删除只是移进回收站）/)
+  assert.match(hubRolePrompt(f.hubStore.get(HUB_ID)), /归档一个任务（hub_task_archive）、暂停\/恢复\/停掉一个任务（hub_task_pause、hub_task_resume、hub_task_stop）、删除或恢复一个项目（hub_project_delete、hub_project_restore，删除只是移进回收站）/)
 })

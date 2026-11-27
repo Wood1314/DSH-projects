@@ -173,7 +173,7 @@ export class Dream {
       if (p.hub) continue
       for (const th of p.threads.values()) {
         if (th.state === 'done' || th.resolved || t >= TASKS_PER_DREAM) continue
-        const id = `t${++t}`, state = { review_ready: '待验收', blocked: '待拍板', failed: '失败', working: '进行中' }[th.state] ?? '进行中'
+        const id = `t${++t}`, state = { review_ready: '待验收', blocked: '待拍板', failed: '失败', working: '进行中', paused: '已暂停', stopped: '已停止' }[th.state] ?? '进行中'
         items.set(id, { kind: 'task', label: `项目「${p.name}」的任务「${th.title}」`, projectId: p.id, threadId: th.id })
         lines.push(`[${id}] 项目「${p.name}」｜${th.title}｜${state}｜更新于 ${stamp(th.updatedAt ?? th.openedAt ?? now)}${th.summary ? `｜${clip(String(th.summary), 300)}` : ''}`)
       }

@@ -33,6 +33,8 @@ export function taskExperience(thread, runtime, decisions) {
   }
   const pending = (thread.decisionIds ?? []).map(id => decisions.get(id)).find(d => d && d.chosen === null && !d.withdrawn)
   const reason = thread.state === 'done' ? '已验收' : thread.resolved ? '已归档'
+    : thread.state === 'paused' ? '你暂停了'
+    : thread.state === 'stopped' ? '你停止了'
     : pending ? '等你拍板' : notice ? notice.label : thread.state === 'blocked' ? '等待补充'
     : thread.state === 'review_ready' ? '待验收'
     : thread.state === 'failed' || runtime.lastTurn?.failed ? '执行失败'

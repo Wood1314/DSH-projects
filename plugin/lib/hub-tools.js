@@ -249,6 +249,15 @@ export function createHubTools({ defineTool, hubStore, hubDriver, hubActions, pr
   add({ name: 'hub_task_archive', description: '用户在个人对话里明确要你把某个任务收掉（归档、删掉、不要了）时调用：任务从列表里拿走，记录保留，项目页里能找回。任务没有单独的「删除」，归档就是删。只归档他点到的任务。',
     parameters: { project_id: { type: 'string', required: true }, thread_id: { type: 'string', required: true }, user_message_id: OWNER }, output: STRING_OUT,
     async execute(args, exec) { caller(exec); return done(exec, personal.archiveTask({ projectId: args.project_id, threadId: args.thread_id }, { messageId: args.user_message_id ?? '' })) } })
+  add({ name: 'hub_task_pause', description: '用户在个人对话里明确要你暂停某个进行中的任务时调用：执行者不再被唤醒（正在跑的一轮会跑完），恢复时会带上暂停期间发生的事。只暂停他点到的任务。',
+    parameters: { project_id: { type: 'string', required: true }, thread_id: { type: 'string', required: true }, user_message_id: OWNER }, output: STRING_OUT,
+    async execute(args, exec) { caller(exec); return done(exec, personal.pauseTask({ projectId: args.project_id, threadId: args.thread_id }, { messageId: args.user_message_id ?? '' })) } })
+  add({ name: 'hub_task_resume', description: '用户在个人对话里明确要你恢复某个已暂停的任务时调用：执行者被唤醒一次，带上暂停期间发生的事。只恢复他点到的任务。',
+    parameters: { project_id: { type: 'string', required: true }, thread_id: { type: 'string', required: true }, user_message_id: OWNER }, output: STRING_OUT,
+    async execute(args, exec) { caller(exec); return done(exec, personal.resumeTask({ projectId: args.project_id, threadId: args.thread_id }, { messageId: args.user_message_id ?? '' })) } })
+  add({ name: 'hub_task_stop', description: '用户在个人对话里明确要你停掉某个任务（不做了、别再跑了）时调用：任务不再自动恢复或续跑，随时可以归档。和归档不同：停止只是停下，记录和进度都还在列表里。只停他点到的任务。',
+    parameters: { project_id: { type: 'string', required: true }, thread_id: { type: 'string', required: true }, user_message_id: OWNER }, output: STRING_OUT,
+    async execute(args, exec) { caller(exec); return done(exec, personal.stopTask({ projectId: args.project_id, threadId: args.thread_id }, { messageId: args.user_message_id ?? '' })) } })
   add({ name: 'hub_task_accept', description: '验收一个「待验收」的任务（接 GitLab 的项目会合并，收不回；没接的把改动提交在任务分支上，不合并）。必须先向用户说明改了什么（接 GitLab 的再说明合并后收不回），请他回「确认」（他在你会话里直接打字时用文字说，别的页面来的用 hub_reply）；他确认之后才调用，并引用他确认的那条消息。',
     parameters: { project_id: { type: 'string', required: true }, thread_id: { type: 'string', required: true }, confirm_message_id: { type: 'string', required: true, description: '用户在你提问之后回复确认的那条消息 id；他直接在你会话里打字回的确认，填 latest' } }, output: STRING_OUT,
     async execute(args, exec) { caller(exec); return done(exec, await personal.acceptTask({ projectId: args.project_id, threadId: args.thread_id, confirmMessageId: args.confirm_message_id })) } })

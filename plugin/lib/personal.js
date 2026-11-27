@@ -389,6 +389,30 @@ export class PersonalMira {
     return this.recordAction({ kind: 'archive', text: `归档了「${thread.title}」`, sub: '记录还在，项目页里能找回', projectId, threadId, messageId })
   }
 
+  /** The owner pauses a working task: its executor is not woken until they resume it. */
+  pauseTask({ projectId, threadId }, { messageId } = {}) {
+    messageId = this.ownerWords(messageId).id
+    const { thread } = this.task(projectId, threadId)
+    const { busy } = this.projectActions.pauseTask({ projectId, threadId })
+    return this.recordAction({ kind: 'pause', text: `暂停了「${thread.title}」`, sub: busy ? '正在跑的这一轮会跑完，之后不再自动叫它' : '执行者不再被唤醒；恢复时会带上暂停期间的事', projectId, threadId, messageId })
+  }
+
+  /** The owner resumes a paused task: its executor is woken once with what happened meanwhile. */
+  resumeTask({ projectId, threadId }, { messageId } = {}) {
+    messageId = this.ownerWords(messageId).id
+    const { thread } = this.task(projectId, threadId)
+    const { unchanged } = this.projectActions.resumeTask({ projectId, threadId })
+    return this.recordAction({ kind: 'resume', text: `恢复了「${thread.title}」`, sub: unchanged ? '它本来就不在暂停' : '执行者带着暂停期间发生的事继续做', projectId, threadId, messageId })
+  }
+
+  /** The owner stops a task outright: it will not be resumed, nudged or watchdog-ed again. */
+  stopTask({ projectId, threadId }, { messageId } = {}) {
+    messageId = this.ownerWords(messageId).id
+    const { thread } = this.task(projectId, threadId)
+    const { unchanged } = this.projectActions.stopTask({ projectId, threadId })
+    return this.recordAction({ kind: 'stop', text: `停掉了「${thread.title}」`, sub: unchanged ? '它已经是停止状态' : '不再自动恢复，要收进归档随时可以', projectId, threadId, messageId })
+  }
+
   /**
    * Accepting merges and cannot be undone, so Mira asks first and the owner answers in this conversation:
    * the cited confirmation must come after Mira's question and may authorize one acceptance only.

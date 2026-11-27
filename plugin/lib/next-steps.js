@@ -64,7 +64,7 @@ const p2 = n => String(n).padStart(2, '0')
 const stamp = at => { const d = new Date(at); return `${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}` }
 const clip = (text, n) => { const t = String(text ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t }
 const flat = text => String(text ?? '').replace(/\s+/g, '').toLowerCase()
-const STATE = { review_ready: '做完了待验收', blocked: '等他拍板', failed: '没做成', working: '进行中', queued: '排队中' }
+const STATE = { review_ready: '做完了待验收', blocked: '等他拍板', failed: '没做成', working: '进行中', queued: '排队中', paused: '他暂停了', stopped: '他停掉了' }
 /** A material id leaked into text meant for the owner (t1, w12, s3...). */
 export const leaksIds = text => /(^|[^A-Za-z0-9_])[twrmasdx]\d{1,3}(?![A-Za-z0-9_])/.test(String(text))
 

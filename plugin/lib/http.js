@@ -16,6 +16,7 @@ import { conversationDetail, historyWindowDetail, workersView } from './workers-
 import { workersHtml } from './workers-page.js'
 import { decodeFileChunk } from './files.js'
 import { sessionHistory, taskExperience } from './task-experience.js'
+import { lastProgress } from './watchdog.js'
 import { runtimeView } from './external-runtime.js'
 import { agentProfile } from './agent-profile.js'
 
@@ -110,6 +111,8 @@ function card(project, thread, driver, deviceExecutions) {
     handoff: thread.handoff ?? null,
     status: driver.status(project.id, key),
     lastTurn: project.turns.get(key) ?? null,
+    // The newest thing the executor actually did (tool, message, card): what「空闲多久」is counted from.
+    progress: (() => { const event = lastProgress(project, key, thread.id); return event ? { at: event.at, seq: event.seq } : null })(),
     activity: project.activity.get(key) ?? null,
     toolCalls: Object.fromEntries(project.toolCalls.get(key) ?? []),
     inputs: shownInputs(thread.inputs ?? [], [thread.workspace?.cwd, project.cwd]),
@@ -628,6 +631,10 @@ export function registerRoutes(ctx, { store, driver, actions, mira, hub, gitlab,
             return json({ sessionId: await driver.openChat(project) })
           }
           case 'answerDecision': return json(actions.answerDecision(body))
+          case 'pauseTask': return json(actions.pauseTask(body))
+          case 'resumeTask': return json(actions.resumeTask(body))
+          case 'stopTask': return json(actions.stopTask(body))
+          case 'nudgeTask': return json(actions.nudgeTask(body))
           case 'updateThread': {
             if (body.state === 'done' && store.get(body.projectId).gitlab) {
               if (!gitlab) throw new Error('GitLab 服务尚未就绪')
