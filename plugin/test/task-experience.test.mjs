@@ -8,11 +8,22 @@ import { Driver } from '../lib/driver.js'
 const thread = patch => ({ id: 't_one', state: 'working', resolved: false, brief: '完成交付', checklist: [], decisionIds: [], ...patch })
 const view = (t, run = {}) => taskExperience(t, { status: 'idle', children: [], ...run }, new Map())
 
-test('queued and idle work remain unresolved; ending a turn does not solve a task', () => {
+test('queued, executing and idle work have one canonical display state without inventing completion', () => {
   assert.equal(view(thread(), { status: 'queued' }).group, 'unresolved')
   assert.equal(view(thread(), { status: 'queued' }).reason, '排队中')
+  assert.deepEqual(view(thread(), { status: 'queued' }).display, { state: 'queued', label: '排队中' })
   assert.equal(view(thread()).reason, '等待继续')
+  assert.deepEqual(view(thread()).display, { state: 'idle', label: '等待下一步' })
   assert.equal(view(thread(), { status: 'running' }).group, 'executing')
+  assert.deepEqual(view(thread(), { status: 'running' }).display, { state: 'working', label: '执行中' })
+})
+
+test('an idle task whose checklist is complete reads as awaiting review, while explicit states win', () => {
+  const complete = thread({ checklist: [{ text: '给出建议', done: true }] })
+  assert.deepEqual(view(complete).display, { state: 'review', label: '待验收', inferred: true })
+  assert.deepEqual(view({ ...complete, state: 'review_ready' }).display, { state: 'review', label: '待验收' })
+  assert.deepEqual(view({ ...complete, state: 'done' }).display, { state: 'done', label: '已完成' })
+  assert.deepEqual(view({ ...complete, state: 'working' }, { status: 'running' }).display, { state: 'working', label: '执行中' })
 })
 
 test('a model turn waiting on a device does not turn queued work into executing work', () => {

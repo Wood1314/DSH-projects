@@ -25,7 +25,7 @@ test('a task\'s delivered files are the shared files it published itself, and si
   assert.equal(client.sizeLabel(3 * 1048576), '3.1 MB')
 })
 
-test('the banner says the state in words and one line of detail; acceptance and archive read apart', () => {
+test('the banner says the state in words and one line of detail; acceptance and archive read apart', t => {
   const delivered = { id: 't_1', state: 'review_ready', updatedAt: at, experience: { summary: { next: '查看交付并验收' } } }
   const [head, detail] = client.bannerOf(project, delivered)
   assert.equal(head, '已交付，待验收')
@@ -34,9 +34,13 @@ test('the banner says the state in words and one line of detail; acceptance and 
   assert.equal(client.bannerOf(project, { ...delivered, resolved: true })[0], '已归档', 'an archived delivery is not offered for acceptance')
   assert.equal(client.bannerOf(project, { ...delivered, state: 'done', resolved: true })[0], '已验收')
   assert.deepEqual(banner(project, { id: 't_1', state: 'blocked', experience: { reason: '按自然日还是 24 小时？' } }), ['待拍板', '按自然日还是 24 小时？'])
-  assert.deepEqual(banner(project, { id: 't_1', state: 'working', experience: { execution: { active: true, label: '正在改 3 个文件' }, summary: { next: '写测试' } } }), ['进行中', '正在改 3 个文件'])
-  assert.deepEqual(banner(project, { id: 't_1', state: 'working', experience: { summary: { next: '写测试' } } }), ['进行中', '写测试'])
+  assert.deepEqual(banner(project, { id: 't_1', state: 'working', experience: { display: { state: 'working', label: '执行中' }, execution: { active: true, label: '正在改 3 个文件' }, summary: { next: '写测试' } } }), ['执行中', '正在改 3 个文件'])
+  assert.deepEqual(banner(project, { id: 't_1', state: 'working', experience: { display: { state: 'idle', label: '等待下一步' }, summary: { next: '写测试' } } }), ['等待下一步', '写测试'])
   assert.deepEqual(banner(project, { id: 't_1', state: 'failed', experience: {} }), ['执行失败', ''])
+  assert.equal(client.idleDuration(at, at + 6 * 60e3), '6 分钟')
+  const idle = banner(project, { id: 't_1', state: 'working', progress: { at: Date.now() - 6 * 60e3 }, experience: { display: { state: 'idle', label: '等待下一步' }, execution: { active: false, phase: 'idle' }, summary: {} } })
+  assert.equal(idle[0], '等待下一步')
+  assert.match(idle[1], /^执行者已空闲 [56] 分钟$/)
 })
 
 test('status colour is one channel: everything waiting on the owner is yellow, running is blue, done is green, and none is orange', () => {

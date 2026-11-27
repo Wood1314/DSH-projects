@@ -147,7 +147,7 @@ export function buildDay(store, hub, { day, now = Date.now(), status, execution 
     if (p.hub) continue
     const events = p.events.filter(e => inDay(e.at))
     const row = {
-      id: p.id, name: p.name, opened: [], done: [], review: [], blocked: [], failed: [], working: [],
+      id: p.id, name: p.name, opened: [], done: [], review: [], blocked: [], failed: [], working: [], idle: [],
       checklist: { done: 0, total: 0 }, events: events.length, lastAt: events.at(-1)?.at ?? null,
       pcMinutes: pcByProject.get(p.id) ?? 0, busy: [],
     }
@@ -176,7 +176,10 @@ export function buildDay(store, hub, { day, now = Date.now(), status, execution 
       else if (t.state === 'failed' && !t.resolved) {
         row.failed.push(r)
         waiting.failed.push({ projectId: p.id, projectName: p.name, ...r, since: t.updatedAt })
-      } else if (t.state === 'working' && !t.resolved) row.working.push(r)
+      } else if (t.state === 'working' && !t.resolved) {
+        const active = execution ? execution(p, t).active : status?.(p.id, workerKey(t.id)) === 'running'
+        ;(active ? row.working : row.idle).push(r)
+      }
       if (!t.resolved && (execution ? execution(p, t).active : status?.(p.id, workerKey(t.id)) === 'running')) row.busy.push(r.assigneeName)
     }
     row.opened = row.opened.map(id => p.threads.get(id)).filter(Boolean).map(t => threadRow(p, t))
@@ -189,7 +192,7 @@ export function buildDay(store, hub, { day, now = Date.now(), status, execution 
       })
     }
     // A project counts for the day if anything happened, or if it holds something for the owner.
-    if (row.events > 0 || row.review.length + row.blocked.length + row.failed.length + row.working.length > 0) projects.push(row)
+    if (row.events > 0 || row.review.length + row.blocked.length + row.failed.length + row.working.length + row.idle.length > 0) projects.push(row)
   }
 
   // The computer, folded by hour: one line per hour with the apps and what Mira's sensing made of them.
