@@ -19,6 +19,20 @@ window.__ModuleLoader__.load({
 		const HOME_ID = "mira-personal";
 		const zh = { panel: "项目" };
 		const en = { panel: "Projects" };
+		/** Optional sidebar sections; no contributor means byte-for-byte the same visible layout. */
+		function sidebarExtensionRegistry() {
+			const key = "__miraProjectsSidebarExtensions";
+			if (window[key]) return window[key];
+			let revision = 0; const rows = new Map(), listeners = new Set();
+			window[key] = {
+				register(id, component, order = 100) { rows.set(id, { id, component, order });revision++;for (const fn of listeners) fn();return () => { if (rows.delete(id)) { revision++;for (const fn of listeners) fn(); } }; },
+				subscribe(fn) { listeners.add(fn);return () => listeners.delete(fn); },
+				snapshot() { return revision; },
+				list() { return [...rows.values()].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id)); },
+			};
+			window.dispatchEvent(new CustomEvent("mira-projects:sidebar-extensions-ready"));
+			return window[key];
+		}
 		const STATE = {
 			working: { label: "进行中", tone: "cyan" },
 			blocked: { label: "等你", tone: "pink" },
@@ -2254,6 +2268,13 @@ window.__ModuleLoader__.load({
 
 		// ---------------------------------------------------------------- left column (every screen)
 
+		function SidebarExtensions() {
+			const registry = sidebarExtensionRegistry();
+			useSyncExternalStore(registry.subscribe, registry.snapshot, registry.snapshot);
+			const rows = registry.list();
+			return rows.length ? h(React.Fragment, null, rows.map(row => h(row.component, { key: row.id }))) : null;
+		}
+
 		function WorkspaceProjects({ wide }) {
 			// A sub-agent counts as the Session that sent it out, so the place it belongs to stays marked.
 			const snap = useSnapshot(), hash = useRoute(), onScreen = useOnScreenSession(), here = useRootSession(onScreen);
@@ -2280,6 +2301,7 @@ window.__ModuleLoader__.load({
 				h("div", { className: "mp-workspaces-head" }, h("span", null, "项目"), h("button", { type: "button", "aria-label": "新建项目", onClick: () => window.dispatchEvent(new CustomEvent("mira-projects:create")) }, "+")),
 				projectRows,
 				!snap.projects.length ? h("div", { className: "mp-workspace-empty" }, "还没有项目，点上面的 + 新建") : null,
+				h(SidebarExtensions),
 				recent.length ? h("div", { className: "mp-workspaces-head" }, h("span", null, "最近")) : null,
 				recent.map(r => h("button", { key: r.key, type: "button", className: "mp-workspace-thread mp-workspace-recent" + (r.selected ? " mp-workspace-selected" : ""), onClick: r.open },
 					h(StatusIcon, { status: r.status }),
