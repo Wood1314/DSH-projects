@@ -38,7 +38,7 @@ test('snapshot gives the list and detail the same canonical state for idle-compl
   const snap = snapshot(store, driver, projectId)
   const nav = id => snap.projects[0].threads.find(t => t.id === id).experience.display
   const detail = id => snap.project.threads.find(t => t.id === id).experience.display
-  assert.deepEqual(nav(finished), { state: 'review', label: '待验收', inferred: true })
+  assert.deepEqual(nav(finished), { state: 'idle', label: '等待下一步', detail: '建议已给出' })
   assert.deepEqual(detail(finished), nav(finished))
   assert.deepEqual(nav(runningId), { state: 'working', label: '执行中' })
   assert.deepEqual(detail(runningId), nav(runningId))
